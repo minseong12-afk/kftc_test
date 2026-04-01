@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HWPX 예산요구서 자동 생성기 | Smart Budget Automation</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- JSZip for HWPX manipulation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        :root {
+            --primary-navy: #1a237e;
+            --primary-blue: #283593;
+            --secondary-blue: #3949ab;
+            --accent-color: #00c853;
+            --bg-gradient: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            --glass-bg: rgba(255, 255, 255, 0.8);
+            --text-main: #333;
+            --text-sub: #666;
+            --shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            background: var(--bg-gradient);
+            background-attachment: fixed;
+            color: var(--text-main);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        /* Header Styling */
+        header {
+            background: var(--primary-navy);
+            color: white;
+            padding: 2rem 10%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+
+        header h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        header h1 span {
+            color: #4db6ac;
+        }
+
+        /* Main Container */
+        main {
+            max-width: 1200px;
+            margin: 3rem auto;
+            padding: 0 20px;
+        }
+
+        .card-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            margin-bottom: 2rem;
+        }
+
+        .card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            padding: 2rem;
+            box-shadow: var(--shadow);
+            transition: transform 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .card h2 {
+            font-size: 1.25rem;
+            margin-bottom: 1.5rem;
+            color: var(--primary-navy);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* File Upload Zone */
+        .upload-zone {
+            border: 2px dashed #b0bec5;
+            border-radius: 12px;
+            padding: 2.5rem 1rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .upload-zone:hover {
+            border-color: var(--secondary-blue);
+            background: rgba(57, 73, 171, 0.05);
+        }
+
+        .upload-zone.dragging {
+            border-color: var(--accent-color);
+            background: rgba(0, 200, 83, 0.05);
+        }
+
+        .upload-zone input {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .file-info {
+            margin-top: 1rem;
+            font-size: 0.9rem;
+            color: var(--text-sub);
+        }
+
+        .file-name {
+            font-weight: 600;
+            color: var(--primary-blue);
+        }
+
+        /* Project Selection Area */
+        #project-area {
+            display: none;
+            margin-top: 2rem;
+            grid-column: span 2;
+        }
+
+        .project-list-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .project-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .project-table th, .project-table td {
+            padding: 1rem;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+
+        .project-table th {
+            background: #f8f9fa;
+            font-weight: 600;
+            color: var(--primary-navy);
+        }
+
+        .project-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .project-table tr:hover {
+            background: #f1f3f5;
+        }
+
+        .checkbox-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Button Styling */
+        .btn {
+            background: var(--primary-blue);
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.3s ease, transform 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn:hover {
+            background: var(--primary-navy);
+            transform: scale(1.02);
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .btn-success {
+            background: var(--accent-color);
+        }
+
+        .btn-preview {
+            background: #eceff1;
+            color: #455a64;
+            padding: 0.4rem 0.8rem;
+            font-size: 0.85rem;
+            border: 1px solid #cfd8dc;
+            border-radius: 6px;
+        }
+
+        .btn-preview:hover {
+            background: #cfd8dc;
+        }
+
+        /* Status UI */
+        #status-message {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            background: #333;
+            color: white;
+            display: none;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            animation: slideUp 0.3s ease;
+        }
+
+        .table-preview-container {
+            transition: all 0.3s ease;
+        }
+
+        .table-preview-container table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+        }
+
+        .table-preview-container th, .table-preview-container td {
+            border: 1px solid #ccc;
+            padding: 4px 8px;
+            text-align: center;
+        }
+
+        .table-preview-container th {
+            background: #eee;
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .badge-count {
+            background: var(--secondary-blue);
+            color: white;
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            margin-left: 8px;
+        }
+
+        footer {
+            text-align: center;
+            padding: 2rem;
+            color: var(--text-sub);
+            font-size: 0.85rem;
+        }
+
+        /* Skeleton/Empty state */
+        .empty-state {
+            text-align: center;
+            padding: 3rem;
+            color: #999;
+        }
+
+        .empty-state i {
+            display: block;
+            font-size: 3rem;
+            margin-bottom: 1rem;
+        }
+
+        /* Loading Spinner */
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid var(--primary-blue);
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+            margin-right: 8px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Smart <span>HWPX</span> Generator</h1>
+        <div>기획예산처 제출 업무 지원 시스템</div>
+    </header>
+
+    <main>
+        <div class="card-container">
+            <!-- Step 1: Upload Common File -->
+            <div class="card">
+                <h2>1. 공통요구자료 업로드</h2>
+                <div class="upload-zone" id="drop-common">
+                    <p>📂 <strong>공통요구자료.hwpx</strong> 파일을 드래그하거나 클릭하세요</p>
+                    <input type="file" id="file-common" accept=".hwpx">
+                    <div class="file-info" id="info-common">파일을 선택해주세요.</div>
+                </div>
+            </div>
+
+            <!-- Step 2: Upload Budget Request Template -->
+            <div class="card">
+                <h2>2. 예산요구서 서식 업로드</h2>
+                <div class="upload-zone" id="drop-budget">
+                    <p>📄 <strong>예산요구서.hwpx</strong> 파일을 드래그하거나 클릭하세요</p>
+                    <input type="file" id="file-budget" accept=".hwpx">
+                    <div class="file-info" id="info-budget">파일을 선택해주세요.</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 3: Project Selection List -->
+        <div id="project-area" class="card">
+            <div class="project-list-header">
+                <h2>추출된 세부사업 목록 <span id="project-count" class="badge-count">0</span></h2>
+                <button class="btn btn-success" id="btn-generate" disabled>선택된 사업 생성 및 다운로드</button>
+            </div>
+            <div id="project-list-container">
+                <div class="empty-state">
+                    파일을 먼저 업로드하면 목록이 나타납니다.
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div id="status-message"></div>
+
+    <footer>
+        &copy; 2026 Smart Budget Support Team. All rights reserved. 본 웹사이트는 모든 작업을 브라우저 로컬 환경에서 수행하며 데이터를 외부로 송출하지 않습니다.
+    </footer>
+
+    <script>
+        // State Management
+        const appState = {
+            commonZip: null,
+            budgetZip: null,
+            projects: [], // { code, name, settlementTableNode }
+            selectedProjectIds: new Set()
+        };
+
+        // DOM Elements
+        const fileCommon = document.getElementById('file-common');
+        const fileBudget = document.getElementById('file-budget');
+        const infoCommon = document.getElementById('info-common');
+        const infoBudget = document.getElementById('info-budget');
+        const projectArea = document.getElementById('project-area');
+        const projectListContainer = document.getElementById('project-list-container');
+        const projectCount = document.getElementById('project-count');
+        const btnGenerate = document.getElementById('btn-generate');
+        const statusMessage = document.getElementById('status-message');
+
+        // Event Listeners
+        fileCommon.addEventListener('change', async (e) => await handleUpload(e, 'common'));
+        fileBudget.addEventListener('change', async (e) => await handleUpload(e, 'budget'));
+        btnGenerate.addEventListener('click', generateSelectedFiles);
+
+        // Upload Logic
+        async function handleUpload(event, type) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            showStatus(`${file.name} 처리 중...`, true);
+            const infoEl = type === 'common' ? infoCommon : infoBudget;
+            infoEl.innerHTML = `<span class="file-name">${file.name}</span> (${(file.size / 1024).toFixed(1)} KB)`;
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const zip = await JSZip.loadAsync(arrayBuffer);
+                
+                if (type === 'common') {
+                    appState.commonZip = zip;
+                    await extractProjectsFromCommon(zip);
+                } else {
+                    appState.budgetZip = zip;
+                }
+
+                checkReadyState();
+                showStatus(`${file.name} 분석 완료!`);
+            } catch (err) {
+                console.error(err);
+                showStatus('파일 로드 중 오류가 발생했습니다.', false, true);
+            }
+        }
+
+        async function extractProjectsFromCommon(zip) {
+            // HWPX contains content in Contents/section0.xml
+            const sectionFile = zip.file('Contents/section0.xml');
+            if (!sectionFile) {
+                console.error('section0.xml not found');
+                return;
+            }
+
+            const xmlText = await sectionFile.async('text');
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(xmlText, 'application/xml');
+
+            // Find all paragraphs to match project format: Hangul Name(####-###)
+            const paragraphs = Array.from(xmlDoc.getElementsByTagNameNS('*', 'p'));
+            const projectsFound = [];
+            
+            // Matches any text (including spaces) followed by (####-###) or （####-###） (including full-width)
+            const projectRegex = /([^()（）]+)\s?[\(（](\d{4}-\d{3})[\)）]/;
+
+            paragraphs.forEach((p, index) => {
+                const textContent = p.textContent.replace(/\s+/g, ' ').trim(); // Normalize spaces
+                const match = textContent.match(projectRegex);
+                
+                if (match) {
+                    const projectNameOnly = match[1].trim();
+                    const projectCode = match[2];
+                    const fullProjectName = match[0].trim(); // Exactly the "Name(Code)" part
+                    
+                    // Look for '결산 내역' header and corresponding table within reasonable distance
+                    let settlementTable = null;
+                    // Increase search range and check for variations in text
+                    for (let i = index; i < Math.min(index + 200, paragraphs.length); i++) {
+                        const targetText = paragraphs[i].textContent.replace(/\s+/g, '');
+                        if (targetText.includes('결산내역')) {
+                            // Find the first <hp:tbl> element in the following siblings
+                            let sibling = paragraphs[i].nextElementSibling;
+                            let found = false;
+                            
+                            while (sibling) {
+                                if (sibling.tagName.includes('tbl')) {
+                                    settlementTable = sibling;
+                                    found = true;
+                                    break;
+                                }
+                                sibling = sibling.nextElementSibling;
+                            }
+                            
+                            if (found) break;
+                        }
+                    }
+
+                    if (settlementTable) {
+                        if (!projectsFound.some(exists => exists.code === projectCode)) {
+                            projectsFound.push({
+                                id: projectsFound.length,
+                                code: projectCode,
+                                name: projectNameOnly,
+                                fullName: fullProjectName,
+                                tableXml: settlementTable.outerHTML
+                            });
+                        }
+                    }
+                }
+            });
+
+            appState.projects = projectsFound;
+            renderProjectList();
+        }
+
+        function renderProjectList() {
+            projectArea.style.display = 'block';
+            projectCount.textContent = appState.projects.length;
+
+            if (appState.projects.length === 0) {
+                projectListContainer.innerHTML = '<div class="empty-state">세부사업 코드를 찾을 수 없습니다. (####-### 형식)</div>';
+                return;
+            }
+
+            let html = `
+                <table class="project-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 50px;"><input type="checkbox" id="select-all"></th>
+                            <th>사업정보</th>
+                            <th>데이터 상태</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            appState.projects.forEach(p => {
+                html += `
+                    <tr>
+                        <td class="checkbox-container">
+                            <input type="checkbox" class="project-checkbox" data-id="${p.id}">
+                        </td>
+                        <td>
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <div style="font-weight: 500; color: var(--primary-navy); font-size: 1rem;">${p.fullName}</div>
+                                </div>
+                                <button class="btn btn-preview" onclick="togglePreview(${p.id})">📊 표 미리보기</button>
+                            </div>
+                            <div id="preview-${p.id}" class="table-preview-container" style="display: none; margin-top: 1rem; border: 1px solid #ddd; padding: 10px; border-radius: 8px; background: #fff; overflow-x: auto;">
+                                ${convertXmlTblToHtml(p.tableXml)}
+                            </div>
+                        </td>
+                        <td>
+                            <span style="color: var(--accent-color); font-size: 0.9rem;">✓ 결산 내역 매핑됨</span>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            html += `</tbody></table>`;
+            projectListContainer.innerHTML = html;
+
+            // List Events
+            document.getElementById('select-all').addEventListener('change', (e) => {
+                const checkboxes = document.querySelectorAll('.project-checkbox');
+                checkboxes.forEach(cb => {
+                    cb.checked = e.target.checked;
+                    updateSelection(cb.dataset.id, e.target.checked);
+                });
+            });
+
+            document.querySelectorAll('.project-checkbox').forEach(cb => {
+                cb.addEventListener('change', (e) => {
+                    updateSelection(e.target.dataset.id, e.target.checked);
+                });
+            });
+        }
+
+        function updateSelection(id, checked) {
+            if (checked) appState.selectedProjectIds.add(parseInt(id));
+            else appState.selectedProjectIds.delete(parseInt(id));
+            checkReadyState();
+        }
+
+        function togglePreview(id) {
+            const previewEl = document.getElementById(`preview-${id}`);
+            if (!previewEl) return;
+            const isHidden = previewEl.style.display === 'none';
+            previewEl.style.display = isHidden ? 'block' : 'none';
+        }
+
+        function convertXmlTblToHtml(xmlText) {
+            try {
+                const parser = new DOMParser();
+                const xmlDoc = parser.parseFromString(xmlText, 'application/xml');
+                const rows = Array.from(xmlDoc.getElementsByTagNameNS('*', 'tr'));
+                
+                if (rows.length === 0) return '<div style="color:red">표를 읽을 수 없습니다.</div>';
+
+                let html = '<table>';
+                rows.forEach(row => {
+                    html += '<tr>';
+                    const cells = Array.from(row.getElementsByTagNameNS('*', 'tc'));
+                    cells.forEach(cell => {
+                        const cellText = cell.textContent.trim();
+                        // Handle colspan/rowspan if available
+                        const rowspan = cell.getAttribute('rowSpan') || 1;
+                        const colspan = cell.getAttribute('colSpan') || 1;
+                        html += `<td rowspan="${rowspan}" colspan="${colspan}">${cellText}</td>`;
+                    });
+                    html += '</tr>';
+                });
+                html += '</table>';
+                return html;
+            } catch (e) {
+                return '<div style="color:red">미리보기 오류</div>';
+            }
+        }
+
+        function checkReadyState() {
+            const isReady = appState.commonZip && appState.budgetZip && appState.selectedProjectIds.size > 0;
+            btnGenerate.disabled = !isReady;
+        }
+
+        function showStatus(msg, isLoading = false, isError = false) {
+            statusMessage.style.display = 'block';
+            statusMessage.style.backgroundColor = isError ? '#d32f2f' : '#333';
+            statusMessage.innerHTML = `${isLoading ? '<div class="loader"></div>' : ''} ${msg}`;
+            
+            if (!isLoading) {
+                setTimeout(() => { statusMessage.style.display = 'none'; }, 3000);
+            }
+        }
+
+        async function generateSelectedFiles() {
+            showStatus('파일 생성 중...', true);
+            
+            const budgetXmlText = await appState.budgetZip.file('Contents/section0.xml').async('text');
+            const parser = new DOMParser();
+
+            for (const id of appState.selectedProjectIds) {
+                const project = appState.projects.find(p => p.id === id);
+                if (!project) continue;
+
+                // Create a clone of the budget zip
+                const newZip = new JSZip();
+                // Copy all files from budget template
+                const originalFiles = Object.keys(appState.budgetZip.files);
+                for (const path of originalFiles) {
+                    const content = await appState.budgetZip.file(path).async('uint8array');
+                    newZip.file(path, content);
+                }
+
+                // Modify section0.xml
+                const budgetXmlDoc = parser.parseFromString(budgetXmlText, 'application/xml');
+                
+                // Find Target Table: contains '최근 결산 내역'
+                const budgetParagraphs = Array.from(budgetXmlDoc.getElementsByTagNameNS('*', 'p'));
+                let targetTable = null;
+                
+                for (let p of budgetParagraphs) {
+                    if (p.textContent.includes('최근 결산 내역')) {
+                        let sibling = p.nextElementSibling;
+                        while (sibling) {
+                            if (sibling.tagName.includes('tbl')) {
+                                targetTable = sibling;
+                                break;
+                            }
+                            sibling = sibling.nextElementSibling;
+                        }
+                        if (targetTable) break;
+                    }
+                }
+
+                if (targetTable) {
+                    // Create new table element from project's extracted XML
+                    const projectTableDoc = parser.parseFromString(project.tableXml, 'application/xml');
+                    const importedTable = budgetXmlDoc.importNode(projectTableDoc.documentElement, true);
+                    
+                    // Replace the table in the template with the one from common data
+                    targetTable.parentNode.replaceChild(importedTable, targetTable);
+                }
+
+                // Update zip
+                const serializer = new XMLSerializer();
+                const updatedXml = serializer.serializeToString(budgetXmlDoc);
+                newZip.file('Contents/section0.xml', updatedXml);
+
+                // Download
+                const blob = await newZip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                // Use fullName for filename
+                const safeFileName = project.fullName.replace(/[\/\\?%*:|"<>]/g, '-');
+                a.download = `${safeFileName}_예산요구서.hwpx`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
+
+            showStatus('생성 및 다운로드가 완료되었습니다!');
+        }
+    </script>
+</body>
+</html>
